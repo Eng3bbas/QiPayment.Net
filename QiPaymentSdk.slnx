@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="QiPaymentSdk.Tests/QiPaymentSdk.Tests.csproj" />
+  <Project Path="QiPaymentSdk/QiPaymentSdk.csproj" />
+</Solution>

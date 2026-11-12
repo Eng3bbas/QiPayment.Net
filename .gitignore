@@ -1,0 +1,9 @@
+bin/
+obj/
+/packages/
+/nupkg/
+.idea/
+*.user
+riderModule.iml
+/_ReSharper.Caches/
+.DS_Store

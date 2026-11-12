@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFrameworks>net10.0;net9.0</TargetFrameworks>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+
+        <PackageId>QiPaymentSdk</PackageId>
+        <Version>1.0.0</Version>
+        <Authors>Abbas Al-Mussawi</Authors>
+        <Description>C# SDK for the QiCard Payment Gateway (developers-gate.qi.iq). Create, query, refund and cancel payments, card tokenization, Basic or RSA signature auth, and webhook signature verification.</Description>
+        <PackageTags>qi;qicard;payment;gateway;iraq;sdk</PackageTags>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="..\README.md" Pack="true" PackagePath="\" />
+        <InternalsVisibleTo Include="QiPaymentSdk.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
+        <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.0" />
+    </ItemGroup>
+
+</Project>

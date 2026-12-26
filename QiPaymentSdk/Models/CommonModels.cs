@@ -3,8 +3,11 @@ using System.Text.Json.Serialization;
 
 namespace QiPaymentSdk.Models;
 
-/// <summary>The Payment object returned by Create Payment, Get Payment Status, Cancel, and sent to webhooks.</summary>
-public sealed record Payment
+/// <summary>
+/// The gateway's payment object. Base of <see cref="CreatePayment.Response"/>, <see cref="GetPaymentStatus.Response"/>,
+/// <see cref="CancelPayment.Response"/> and <see cref="PaymentNotification.Request"/>.
+/// </summary>
+public abstract record PaymentDetails
 {
     [JsonPropertyName("requestId")]
     public string? RequestId { get; init; }

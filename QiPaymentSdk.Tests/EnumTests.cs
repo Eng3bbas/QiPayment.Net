@@ -13,14 +13,14 @@ public class EnumTests
     [InlineData("PENDING", PaymentStatus.Unknown)]
     public void Reads_payment_status(string wire, PaymentStatus expected)
     {
-        var payment = JsonSerializer.Deserialize<Payment>($$"""{"status":"{{wire}}"}""")!;
+        var payment = JsonSerializer.Deserialize<PaymentNotification.Request>($$"""{"status":"{{wire}}"}""")!;
         Assert.Equal(expected, payment.Status);
     }
 
     [Fact]
     public void Unknown_values_do_not_break_deserialization()
     {
-        var payment = JsonSerializer.Deserialize<Payment>("""
+        var payment = JsonSerializer.Deserialize<PaymentNotification.Request>("""
             {"status":"SOMETHING_NEW","paymentType":"SUPERQI","paymentToken":{"type":"FUTURE"}}
             """)!;
 
@@ -33,7 +33,7 @@ public class EnumTests
     [Fact]
     public void Missing_values_are_null()
     {
-        var payment = JsonSerializer.Deserialize<Payment>("{}")!;
+        var payment = JsonSerializer.Deserialize<PaymentNotification.Request>("{}")!;
         Assert.Null(payment.Status);
         Assert.Null(payment.PaymentType);
     }
@@ -41,7 +41,7 @@ public class EnumTests
     [Fact]
     public void Request_enums_are_written_as_gateway_strings()
     {
-        var request = new CreatePaymentRequest
+        var request = new CreatePayment.Request
         {
             Amount = 1m,
             Currency = "IQD",
@@ -60,7 +60,7 @@ public class EnumTests
     [Fact]
     public void Sending_Unknown_throws()
     {
-        var request = new CreatePaymentRequest
+        var request = new CreatePayment.Request
         {
             Currency = "IQD", TokenType = TokenType.Unknown, FinishPaymentUrl = "f", NotificationUrl = "n"
         };
@@ -75,7 +75,7 @@ public class CreatePaymentRequestTests
     public void Urls_are_optional_and_omitted_when_null()
     {
         var json = System.Text.Json.JsonSerializer.Serialize(
-            new CreatePaymentRequest { Amount = 1m, Currency = "IQD" }, QiPaymentService.JsonOptions);
+            new CreatePayment.Request { Amount = 1m, Currency = "IQD" }, QiPaymentService.JsonOptions);
 
         Assert.DoesNotContain("finishPaymentUrl", json);
         Assert.DoesNotContain("notificationUrl", json);

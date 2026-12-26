@@ -19,7 +19,7 @@ public class ServiceTests
         var handler = new FakeHandler(HttpStatusCode.OK, PaymentJson);
         var service = TestHelpers.CreateService(handler);
 
-        var payment = await service.CreatePaymentAsync(new CreatePaymentRequest
+        var payment = await service.CreatePaymentAsync(new CreatePayment.Request
         {
             Amount = 1000m,
             Currency = "IQD",
@@ -51,7 +51,7 @@ public class ServiceTests
         var handler = new FakeHandler(HttpStatusCode.OK, """{"refundId":"rf1","status":"SUCCESS","amount":10}""");
         var service = TestHelpers.CreateService(handler, o => o with { PrivateKey = Convert.ToBase64String(merchantKey.ExportPkcs8PrivateKey()) });
 
-        var refund = await service.RefundPaymentAsync("p1", new RefundPaymentRequest { RequestId = "r9", Amount = 10m });
+        var refund = await service.RefundPaymentAsync(new RefundPayment.Request { PaymentId = "p1", RequestId = "r9", Amount = 10m });
 
         var req = handler.Requests.Single();
         Assert.Equal("https://uat-sandbox-3ds-api.qi.iq/api/v1/payment/p1/refund", req.Uri);
@@ -65,12 +65,13 @@ public class ServiceTests
         var handler = new FakeHandler(HttpStatusCode.OK, PaymentJson);
         var service = TestHelpers.CreateService(handler);
 
-        await service.GetPaymentStatusAsync("p1");
-        await service.GetPaymentStatusByRequestIdAsync("r1");
-        await service.CancelPaymentAsync("p1");
-        await service.CancelPaymentByRequestIdAsync("r1");
-        await service.RefundPaymentByRequestIdAsync("r1", new RefundPaymentRequest { Amount = 1m });
-        await service.BlockTokenAsync("tok/1");
+        await service.GetPaymentStatusAsync(new GetPaymentStatus.Request { PaymentId = "p1" });
+        await service.GetPaymentStatusAsync(new GetPaymentStatus.Request { PaymentRequestId = "r1" });
+        await service.CancelPaymentAsync(new CancelPayment.Request { PaymentId = "p1" });
+        await service.CancelPaymentAsync(new CancelPayment.Request { PaymentRequestId = "r1" });
+        await service.RefundPaymentAsync(new RefundPayment.Request { PaymentRequestId = "r1", Amount = 1m });
+        var blocked = await service.BlockTokenAsync(new BlockToken.Request { Token = "tok/1" });
+        Assert.Equal("tok/1", blocked.Token);
 
         Assert.Equal(
             [
@@ -91,7 +92,7 @@ public class ServiceTests
             """{"error":{"code":27,"description":"Authentication required: Incorrect credentials"}}""");
         var service = TestHelpers.CreateService(handler);
 
-        var ex = await Assert.ThrowsAsync<QiPaymentException>(() => service.GetPaymentStatusAsync("p1"));
+        var ex = await Assert.ThrowsAsync<QiPaymentException>(() => service.GetPaymentStatusAsync(new GetPaymentStatus.Request { PaymentId = "p1" }));
         Assert.Equal(HttpStatusCode.BadRequest, ex.StatusCode);
         Assert.Equal(27, ex.Code);
         Assert.Equal(QiErrorCode.BadCredentials, ex.ErrorCode);
@@ -110,5 +111,73 @@ public class ServiceTests
         Assert.True(payment.IsSuccess);
         Assert.Equal("MASTER_CARD", payment.Details!.PaymentSystem);
         Assert.Equal(TokenType.Auth, payment.PaymentToken!.Type);
+    }
+}
+
+public class CreatePaymentUrlTests
+{
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Null_or_empty_urls_are_not_sent(string? url)
+    {
+        var handler = new FakeHandler(System.Net.HttpStatusCode.OK, """{"paymentId":"p1"}""");
+        var service = TestHelpers.CreateService(handler);
+
+        await service.CreatePaymentAsync(new CreatePayment.Request
+        {
+            Amount = 1m, Currency = "IQD", FinishPaymentUrl = url, NotificationUrl = url
+        });
+
+        var body = handler.Requests.Single().Body!;
+        Assert.DoesNotContain("finishPaymentUrl", body);
+        Assert.DoesNotContain("notificationUrl", body);
+    }
+
+    [Fact]
+    public async Task Urls_are_sent_when_set()
+    {
+        var handler = new FakeHandler(System.Net.HttpStatusCode.OK, """{"paymentId":"p1"}""");
+        var service = TestHelpers.CreateService(handler);
+
+        await service.CreatePaymentAsync(new CreatePayment.Request
+        {
+            Amount = 1m, Currency = "IQD", FinishPaymentUrl = "https://m/f", NotificationUrl = "https://m/n"
+        });
+
+        var body = handler.Requests.Single().Body!;
+        Assert.Contains("\"finishPaymentUrl\":\"https://m/f\"", body);
+        Assert.Contains("\"notificationUrl\":\"https://m/n\"", body);
+    }
+}
+
+public class PaymentTargetTests
+{
+    [Fact]
+    public async Task Requires_exactly_one_id()
+    {
+        var service = TestHelpers.CreateService(new FakeHandler());
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.GetPaymentStatusAsync(new GetPaymentStatus.Request()));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CancelPaymentAsync(new CancelPayment.Request { PaymentId = "p1", PaymentRequestId = "r1" }));
+    }
+
+    [Fact]
+    public async Task Path_ids_are_not_sent_in_body()
+    {
+        var handler = new FakeHandler(System.Net.HttpStatusCode.OK, """{"status":"SUCCESS"}""");
+        var service = TestHelpers.CreateService(handler);
+
+        await service.RefundPaymentAsync(new RefundPayment.Request { PaymentId = "p1", Amount = 5m });
+        await service.BlockTokenAsync(new BlockToken.Request { Token = "t1" });
+
+        Assert.All(handler.Requests, r =>
+        {
+            Assert.DoesNotContain("paymentId", r.Body);
+            Assert.DoesNotContain("token", r.Body, StringComparison.OrdinalIgnoreCase);
+        });
     }
 }

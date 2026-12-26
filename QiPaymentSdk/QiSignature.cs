@@ -14,7 +14,7 @@ public static class QiSignature
     private const string Missing = "-";
 
     // createPayment: terminalId|requestId|amount|currency|withoutAuthenticate|recurrent|paymentToken
-    public static string ForCreatePayment(string terminalId, Models.CreatePaymentRequest r) =>
+    public static string ForCreatePayment(string terminalId, Models.CreatePayment.Request r) =>
         Join(terminalId, r.RequestId, FormatAmount(r.Amount, r.Currency), r.Currency,
             FormatBool(r.WithoutAuthenticate), FormatBool(r.Recurrent), r.PaymentData?.PaymentToken);
 

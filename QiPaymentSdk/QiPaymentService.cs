@@ -30,43 +30,75 @@ public sealed class QiPaymentService : IQiPaymentService, IDisposable
         _gatewayPublicKey = new(() => options.GatewayPublicKey is { Length: > 0 } k ? RsaKeyLoader.LoadPublic(k) : null);
     }
 
-    public Task<Payment> CreatePaymentAsync(CreatePaymentRequest request, CancellationToken cancellationToken = default)
+    public Task<CreatePayment.Response> CreatePaymentAsync(
+        CreatePayment.Request request, CancellationToken cancellationToken = default)
     {
-        request = request with { RequestId = request.RequestId ?? NewRequestId() };
+        ArgumentNullException.ThrowIfNull(request);
+        request = request with
+        {
+            RequestId = request.RequestId ?? NewRequestId(),
+            FinishPaymentUrl = string.IsNullOrWhiteSpace(request.FinishPaymentUrl) ? null : request.FinishPaymentUrl,
+            NotificationUrl = string.IsNullOrWhiteSpace(request.NotificationUrl) ? null : request.NotificationUrl
+        };
         var toSign = QiSignature.ForCreatePayment(_options.TerminalId, request);
-        return SendAsync<Payment>(HttpMethod.Post, "/payment", request, toSign, cancellationToken);
+        return SendAsync<CreatePayment.Response>(HttpMethod.Post, CreatePayment.Endpoint, request, toSign, cancellationToken);
     }
 
-    public Task<Payment> GetPaymentStatusAsync(string paymentId, CancellationToken cancellationToken = default) =>
-        GetStatusAsync($"/payment/{Escape(paymentId)}/status", paymentId, cancellationToken);
-
-    public Task<Payment> GetPaymentStatusByRequestIdAsync(string paymentRequestId, CancellationToken cancellationToken = default) =>
-        GetStatusAsync($"/payment/status/by/request/{Escape(paymentRequestId)}", paymentRequestId, cancellationToken);
-
-    public Task<RefundPaymentResponse> RefundPaymentAsync(
-        string paymentId, RefundPaymentRequest request, CancellationToken cancellationToken = default) =>
-        RefundAsync($"/payment/{Escape(paymentId)}/refund", paymentId, request, cancellationToken);
-
-    public Task<RefundPaymentResponse> RefundPaymentByRequestIdAsync(
-        string paymentRequestId, RefundPaymentRequest request, CancellationToken cancellationToken = default) =>
-        RefundAsync($"/payment/refund/by/request/{Escape(paymentRequestId)}", paymentRequestId, request, cancellationToken);
-
-    public Task<Payment> CancelPaymentAsync(
-        string paymentId, CancelPaymentRequest? request = null, CancellationToken cancellationToken = default) =>
-        CancelAsync($"/payment/{Escape(paymentId)}/cancel", paymentId, request, cancellationToken);
-
-    public Task<Payment> CancelPaymentByRequestIdAsync(
-        string paymentRequestId, CancelPaymentRequest? request = null, CancellationToken cancellationToken = default) =>
-        CancelAsync($"/payment/cancel/by/request/{Escape(paymentRequestId)}", paymentRequestId, request, cancellationToken);
-
-    public async Task BlockTokenAsync(
-        string token, BlockTokenRequest? request = null, CancellationToken cancellationToken = default)
+    public Task<GetPaymentStatus.Response> GetPaymentStatusAsync(
+        GetPaymentStatus.Request request, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrEmpty(token);
-        request = (request ?? new BlockTokenRequest()) with { RequestId = request?.RequestId ?? NewRequestId() };
+        ArgumentNullException.ThrowIfNull(request);
+        var (endpoint, id) = Target(request.PaymentId, request.PaymentRequestId,
+            "/payment/{0}/status", "/payment/status/by/request/{0}");
+
+        string? toSign = null;
+        if (_privateKey.Value is not null)
+        {
+            // GET has no body; the docs don't say where requestId goes for signed status calls.
+            // It is sent as a query parameter here.
+            var requestId = NewRequestId();
+            toSign = QiSignature.ForStatus(_options.TerminalId, requestId, id);
+            endpoint += $"?requestId={Uri.EscapeDataString(requestId)}";
+        }
+
+        return SendAsync<GetPaymentStatus.Response>(HttpMethod.Get, endpoint, body: null, toSign, cancellationToken);
+    }
+
+    public Task<RefundPayment.Response> RefundPaymentAsync(
+        RefundPayment.Request request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var (endpoint, id) = Target(request.PaymentId, request.PaymentRequestId,
+            "/payment/{0}/refund", "/payment/refund/by/request/{0}");
+        request = request with { RequestId = request.RequestId ?? NewRequestId() };
+        var toSign = QiSignature.ForAmountOperation(
+            _options.TerminalId, request.RequestId!, request.Amount, _options.DefaultCurrency, id);
+        return SendAsync<RefundPayment.Response>(HttpMethod.Post, endpoint, request, toSign, cancellationToken);
+    }
+
+    public Task<CancelPayment.Response> CancelPaymentAsync(
+        CancelPayment.Request request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var (endpoint, id) = Target(request.PaymentId, request.PaymentRequestId,
+            "/payment/{0}/cancel", "/payment/cancel/by/request/{0}");
+        request = request with { RequestId = request.RequestId ?? NewRequestId() };
+        var toSign = QiSignature.ForAmountOperation(
+            _options.TerminalId, request.RequestId!, request.Amount, _options.DefaultCurrency, id);
+        return SendAsync<CancelPayment.Response>(HttpMethod.Post, endpoint, request, toSign, cancellationToken);
+    }
+
+    public async Task<BlockToken.Response> BlockTokenAsync(
+        BlockToken.Request request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var endpoint = $"/token/{Escape(request.Token)}/block";
+        request = request with { RequestId = request.RequestId ?? NewRequestId() };
         // The block-token signature string is not documented; terminalId|requestId|token is assumed.
-        var toSign = string.Join('|', _options.TerminalId, request.RequestId, token);
-        using var response = await SendRawAsync(HttpMethod.Post, $"/token/{Escape(token)}/block", request, toSign, cancellationToken);
+        var toSign = string.Join('|', _options.TerminalId, request.RequestId, request.Token);
+        using var response = await SendRawAsync(
+            HttpMethod.Post, endpoint, new BlockToken.Body(request.RequestId!), toSign, cancellationToken);
+        return new BlockToken.Response { Token = request.Token };
     }
 
     public bool VerifyWebhookSignature(string rawBody, string signature)
@@ -84,8 +116,8 @@ public sealed class QiPaymentService : IQiPaymentService, IDisposable
         return QiSignature.Verify(data, signature, key);
     }
 
-    public Payment ParseWebhook(string rawBody) =>
-        JsonSerializer.Deserialize<Payment>(rawBody, JsonOptions)
+    public PaymentNotification.Request ParseWebhook(string rawBody) =>
+        JsonSerializer.Deserialize<PaymentNotification.Request>(rawBody, JsonOptions)
         ?? throw new JsonException("Webhook body is empty.");
 
     public void Dispose()
@@ -94,40 +126,19 @@ public sealed class QiPaymentService : IQiPaymentService, IDisposable
         if (_gatewayPublicKey.IsValueCreated) _gatewayPublicKey.Value?.Dispose();
     }
 
-    private Task<Payment> GetStatusAsync(string endpoint, string id, CancellationToken ct)
+    /// <summary>Picks the by-paymentId or by-requestId path; exactly one ID must be set.</summary>
+    private static (string Endpoint, string Id) Target(
+        string? paymentId, string? paymentRequestId, string byPaymentId, string byRequestId)
     {
-        ArgumentException.ThrowIfNullOrEmpty(id);
-        string? toSign = null;
-        if (_privateKey.Value is not null)
+        var hasPayment = !string.IsNullOrWhiteSpace(paymentId);
+        var hasRequest = !string.IsNullOrWhiteSpace(paymentRequestId);
+
+        return (hasPayment, hasRequest) switch
         {
-            // GET has no body; the docs don't say where requestId goes for signed status calls.
-            // It is sent as a query parameter here.
-            var requestId = NewRequestId();
-            toSign = QiSignature.ForStatus(_options.TerminalId, requestId, id);
-            endpoint += $"?requestId={Uri.EscapeDataString(requestId)}";
-        }
-
-        return SendAsync<Payment>(HttpMethod.Get, endpoint, body: null, toSign, ct);
-    }
-
-    private Task<RefundPaymentResponse> RefundAsync(
-        string endpoint, string id, RefundPaymentRequest request, CancellationToken ct)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(id);
-        ArgumentNullException.ThrowIfNull(request);
-        request = request with { RequestId = request.RequestId ?? NewRequestId() };
-        var toSign = QiSignature.ForAmountOperation(
-            _options.TerminalId, request.RequestId!, request.Amount, _options.DefaultCurrency, id);
-        return SendAsync<RefundPaymentResponse>(HttpMethod.Post, endpoint, request, toSign, ct);
-    }
-
-    private Task<Payment> CancelAsync(string endpoint, string id, CancelPaymentRequest? request, CancellationToken ct)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(id);
-        request = (request ?? new CancelPaymentRequest()) with { RequestId = request?.RequestId ?? NewRequestId() };
-        var toSign = QiSignature.ForAmountOperation(
-            _options.TerminalId, request.RequestId!, request.Amount, _options.DefaultCurrency, id);
-        return SendAsync<Payment>(HttpMethod.Post, endpoint, request, toSign, ct);
+            (true, false) => (string.Format(byPaymentId, Escape(paymentId!)), paymentId!),
+            (false, true) => (string.Format(byRequestId, Escape(paymentRequestId!)), paymentRequestId!),
+            _ => throw new ArgumentException("Set exactly one of PaymentId or PaymentRequestId.")
+        };
     }
 
     private async Task<T> SendAsync<T>(

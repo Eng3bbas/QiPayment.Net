@@ -25,7 +25,7 @@ public class SandboxIntegrationTests
         var service = CreateService();
         if (service is null) return; // not configured
 
-        var created = await service.CreatePaymentAsync(new CreatePaymentRequest
+        var created = await service.CreatePaymentAsync(new CreatePayment.Request
         {
             Amount = 1000m,
             Currency = "IQD",
@@ -37,13 +37,13 @@ public class SandboxIntegrationTests
         Assert.False(string.IsNullOrEmpty(created.PaymentId));
         Assert.False(string.IsNullOrEmpty(created.FormUrl));
 
-        var status = await service.GetPaymentStatusAsync(created.PaymentId!);
+        var status = await service.GetPaymentStatusAsync(new GetPaymentStatus.Request { PaymentId = created.PaymentId });
         Assert.Equal(created.PaymentId, status.PaymentId);
 
-        var byRequest = await service.GetPaymentStatusByRequestIdAsync(created.RequestId!);
+        var byRequest = await service.GetPaymentStatusAsync(new GetPaymentStatus.Request { PaymentRequestId = created.RequestId });
         Assert.Equal(created.PaymentId, byRequest.PaymentId);
 
-        var canceled = await service.CancelPaymentAsync(created.PaymentId!);
+        var canceled = await service.CancelPaymentAsync(new CancelPayment.Request { PaymentId = created.PaymentId });
         Assert.True(canceled.Canceled);
     }
 

@@ -9,7 +9,7 @@ public class SignatureTests
     [Fact]
     public void CreatePayment_string_follows_documented_order()
     {
-        var request = new CreatePaymentRequest
+        var request = new CreatePayment.Request
         {
             RequestId = "6b3d1423-644e-4ec7-92dd-b837e62294e4",
             Amount = 10,
@@ -27,7 +27,7 @@ public class SignatureTests
     [Fact]
     public void CreatePayment_string_includes_recurrent_and_token()
     {
-        var request = new CreatePaymentRequest
+        var request = new CreatePayment.Request
         {
             RequestId = "r1",
             Amount = 1000.5m,

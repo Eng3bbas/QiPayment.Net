@@ -189,7 +189,7 @@ All settings are in `QiPaymentOptions`.
 | `BaseUrl` | `string` | No | Sandbox URL | API base URL **including `/api/v1`**. Use the production URL from QiCard for live traffic. |
 | `Username` | `string?` | For Basic Auth | `null` | Basic Auth username. |
 | `Password` | `string?` | For Basic Auth | `null` | Basic Auth password. |
-| `PrivateKey` | `string?` | For signature auth | `null` | Your RSA-2048 private key as **base64-encoded DER** (PKCS#8 or PKCS#1). |
+| `PrivateKey` | `string?` | No (optional signature auth) | `null` | Your RSA-2048 private key as **base64-encoded DER** (PKCS#8 or PKCS#1). |
 | `GatewayPublicKey` | `string?` | For webhook verification | `null` | QiCard's RSA public key as **base64-encoded DER** (SubjectPublicKeyInfo or PKCS#1). |
 | `DefaultCurrency` | `string` | No | `"IQD"` | Currency used to format amounts in refund and cancel signatures, which don't carry a currency themselves. |
 | `Timeout` | `TimeSpan` | No | 30 seconds | HTTP timeout for gateway calls. |
@@ -202,7 +202,7 @@ All settings are in `QiPaymentOptions`.
 | `Accept: application/json` | Always |
 | `Content-Type: application/json; charset=utf-8` | On requests with a body |
 | `Authorization: Basic …` | When `Username` and `Password` are set |
-| `X-Signature` | When `PrivateKey` is set |
+| `X-Signature` | Only when `PrivateKey` is set (non-blank); otherwise no signature is made or sent |
 
 You can set both Basic Auth and `PrivateKey`; both headers are then sent.
 
@@ -353,6 +353,8 @@ builder.Services.AddQiPayment(new QiPaymentOptions
 Never share your credentials, and never put them in a mobile app or front-end code.
 
 ### 9.2 Signature-based authentication
+
+Signing is **optional**. If `PrivateKey` is null, empty or whitespace, the SDK doesn't sign anything and sends no `X-Signature` header; Basic Auth alone is used. Set `PrivateKey` only if signature auth is enabled for your terminal.
 
 For stronger request integrity, each request is signed with an RSA-2048 private key. The gateway verifies the signature with your public key, so it can tell the request is genuine and hasn't been tampered with.
 

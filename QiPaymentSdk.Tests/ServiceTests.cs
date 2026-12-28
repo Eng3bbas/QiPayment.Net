@@ -59,6 +59,22 @@ public class ServiceTests
         Assert.True(refund.IsSuccess);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Blank_private_key_is_ignored(string? privateKey)
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK, """{"refundId":"rf1","status":"SUCCESS","amount":10}""");
+        var service = TestHelpers.CreateService(handler, o => o with { PrivateKey = privateKey });
+
+        await service.RefundPaymentAsync(new RefundPayment.Request { PaymentId = "p1", Amount = 10m });
+
+        var req = handler.Requests.Single();
+        Assert.False(req.Headers.ContainsKey("X-Signature"));
+        Assert.Equal("Basic dXNlcjpwYXNz", req.Headers["Authorization"]);
+    }
+
     [Fact]
     public async Task Status_cancel_and_block_hit_documented_paths()
     {

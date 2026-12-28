@@ -26,8 +26,8 @@ public sealed class QiPaymentService : IQiPaymentService, IDisposable
     {
         _httpClientFactory = httpClientFactory;
         _options = options;
-        _privateKey = new(() => options.PrivateKey is { Length: > 0 } k ? RsaKeyLoader.LoadPrivate(k) : null);
-        _gatewayPublicKey = new(() => options.GatewayPublicKey is { Length: > 0 } k ? RsaKeyLoader.LoadPublic(k) : null);
+        _privateKey = new(() => string.IsNullOrWhiteSpace(options.PrivateKey) ? null : RsaKeyLoader.LoadPrivate(options.PrivateKey));
+        _gatewayPublicKey = new(() => string.IsNullOrWhiteSpace(options.GatewayPublicKey) ? null : RsaKeyLoader.LoadPublic(options.GatewayPublicKey));
     }
 
     public Task<CreatePayment.Response> CreatePaymentAsync(

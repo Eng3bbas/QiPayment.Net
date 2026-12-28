@@ -6,7 +6,7 @@
         <Nullable>enable</Nullable>
 
         <PackageId>QiPaymentSdk</PackageId>
-        <Version>1.0.0</Version>
+        <Version>1.0.1</Version>
         <Authors>Abbas Al-Mussawi</Authors>
         <Description>C# SDK for the QiCard Payment Gateway (developers-gate.qi.iq). Create, query, refund and cancel payments, card tokenization, Basic or RSA signature auth, and webhook signature verification.</Description>
         <PackageTags>qi;qicard;payment;gateway;iraq;sdk</PackageTags>
